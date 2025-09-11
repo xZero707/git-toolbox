@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+
+shellcheck() {
+    docker run --rm -v "${PWD}:/mnt" koalaman/shellcheck:stable "$@" || return 1
+}
+
+main() {
+    local errors=0
+    while IFS= read -r -d '' file; do
+        printf "Processing %s\n" "${file}"
+        if ! shellcheck "${file}"; then
+            ((errors++))
+            printf "Shellcheck retuned errors for %s\n" "${file}"
+            continue
+        fi
+
+        printf "Test passed for %s\n" "${file}"
+
+    done < <(find src/ -type f -name "*.sh" -print0)
+
+    if [[ ${errors} -ne 0 ]]; then
+        printf "%d errors occurred" "${errors}"
+        return 1
+    fi
+
+    return
+}
+
+main "$@"
