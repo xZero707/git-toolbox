@@ -1,0 +1,130 @@
+#!/usr/bin/env bash
+
+check_install_dir() {
+    # Check if INSTALL_DIR is in PATH
+    if [[ ":$PATH:" != *":${INSTALL_DIR}:"* ]]; then
+        printf "Warning: %s is not in your PATH. You may want to add it to use installed tools easily.\n" "${INSTALL_DIR}"
+    fi
+}
+
+util_exists() {
+    command -v "${1:?}" >/dev/null 2>&1
+}
+
+util_installed() {
+    local name="${1:?}"
+    local install_path="${INSTALL_DIR}/git-${name}"
+    [[ -L "${install_path}" ]]
+}
+
+install_util() {
+    local name="${1:?}"
+    local executablePath="src/git-${name}.sh"
+
+    if ! util_exists "${executablePath}"; then
+        printf "%s: No such tool %s (Lookup: %s)\n" "${FUNCNAME[0]}" "${name}" "${executablePath}"
+        return 1
+    fi
+
+    check_install_dir
+
+    if util_installed "${name}"; then
+        printf "Tool %s is already installed and will be reinstalled\n" "${name}"
+        create_symlink "${executablePath}" "${INSTALL_DIR}/git-${name}"
+        return
+    elif [[ -e "${INSTALL_DIR}/git-${name}" ]]; then
+        printf "Error: %s exists but it's not a symlink. Not installing [UNKNOWN INSTALLATION]\n" "${INSTALL_DIR}/git-${name}"
+        return 1
+    elif util_exists "git-${name}"; then
+        printf "Error: A non-symlinked executable named git-%s already exists in your PATH (%s). Not installing to avoid conflicts.\n" "${name}" "$(which "git-${name}")"
+        return 1
+    fi
+
+    printf "Installing tool: %s\n" "${name}"
+    create_symlink "${executablePath}" "${INSTALL_DIR}/git-${name}"
+}
+
+create_symlink() {
+    local target_path="${1:?}"
+    local link_path="${2:?}"
+
+    ln -f -s "$(realpath "${target_path}")" "${link_path}" || {
+        printf "Error: Failed to create symlink from %s to %s\n" "${link_path}" "${target_path}"
+        return 1
+    }
+    printf "Installed: %s -> %s\n" "${link_path}" "${target_path}"
+    return 0
+}
+
+remove_util() {
+    local name="${1:?}"
+    local executablePath="src/git-${name}.sh"
+
+    if ! util_exists "${executablePath}"; then
+        printf "%s: No such tool %s (Lookup: %s)\n" "${FUNCNAME[0]}" "${name}" "${executablePath}"
+        return 1
+    fi
+
+    local install_path="${INSTALL_DIR}/git-${name}"
+
+    if util_installed "${name}"; then
+        rm -f "${install_path}"
+        printf "Removed: %s (%s)\n" "${name}" "${install_path}"
+        return 0
+    elif [ -e "${install_path}" ]; then
+        printf "Error: %s exists but it's not a symlink. Not removing [UNKNOWN INSTALLATION]\n" "${install_path}"
+        return 1
+    fi
+
+    printf "No such installed tool: %s\n" "${install_path}"
+    return 1
+}
+
+main() {
+    local action="${1:-help}"
+    local INSTALL_DIR="${HOME}/.local/bin"
+    export INSTALL_DIR
+
+    mkdir -p "${INSTALL_DIR}"
+
+    case "${action}" in
+    help)
+        printf "Usage: %s <command> [<args>]\n\n" "$(basename "$0")"
+        printf "Commands:\n"
+        printf "  help               Show this help message\n"
+        printf "  list               List all available tools\n"
+        printf "  install <tool>    Install the specified tool\n"
+        printf "  remove <tool>     Remove the specified tool\n"
+        return
+        ;;
+    list)
+        printf "// Available tools \\\\\ \n\n"
+        find src -name 'git-*.sh' -exec basename {} .sh \; | sed 's/^git-//'
+        return
+        ;;
+    install)
+        if [ -z "${2:-}" ]; then
+            printf "Error: No tool specified for installation\n"
+            return 1
+        fi
+        install_util "${2}"
+        return
+        ;;
+    remove)
+        if [ -z "${2:-}" ]; then
+            printf "Error: No tool specified for removal\n"
+            return 1
+        fi
+        echo "Removing tool: ${2}"
+        remove_util "${2}"
+        return
+        ;;
+    *)
+        printf "Error: Unknown command '%s'. Use 'help' to see available commands.\n" "${action}"
+        return 1
+        ;;
+    esac
+
+}
+
+main "$@"
