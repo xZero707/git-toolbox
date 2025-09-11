@@ -1,11 +1,13 @@
 name: Run tests
 
 on:
+  workflow_dispatch:
   push:
     branches: master
     paths:
       - src/**
       - bin/tests
+      - .github/workflows/tests.yml
 
 jobs:
   tests:
